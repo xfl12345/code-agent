@@ -21,6 +21,21 @@ import type { Tool, ToolInfo, ToolCall, ToolResult } from "../core/tool.ts";
 import { ToolAvailability } from "../core/tool.ts";
 import type { ToolRegistry } from "../tools/registry.ts";
 
+/**
+ * MCP 传输方式枚举
+ *
+ * 设计缘由：MCP 协议支持多种传输方式，当前实现 stdio，
+ * 后续可能扩展 SSE（HTTP Server-Sent Events）。
+ * 用枚举在 createTransport() 的 switch 中获得穷举检查。
+ */
+export enum McpTransportType {
+  STDIO = "stdio",
+  SSE = "sse",
+}
+
+/** 所有传输方式值——从 enum 派生 */
+export const McpTransportTypes: readonly string[] = Object.values(McpTransportType);
+
 /** MCP 传输层接口 */
 export interface McpTransport {
   /** 发送 JSON-RPC 请求并等待响应 */
@@ -54,7 +69,7 @@ export interface McpServerConfig {
   /** Server 名称（用于日志和调试） */
   readonly name: string;
   /** 传输方式 */
-  readonly transport: "stdio" | "sse";
+  readonly transport: McpTransportType;
   /** stdio 传输：启动子进程的命令 */
   readonly command?: string;
   /** stdio 传输：命令参数 */
@@ -411,7 +426,7 @@ export class McpClient {
   /** 根据配置创建传输层 */
   private createTransport(): McpTransport {
     switch (this.config.transport) {
-      case "stdio":
+      case McpTransportType.STDIO:
         return new StdioTransport(
           this.config.command ?? "",
           this.config.args !== void 0 ? [...this.config.args] : [],

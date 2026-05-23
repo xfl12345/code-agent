@@ -4,7 +4,33 @@ import type { ToolInfo } from "../core/tool.ts";
 import type { ChatMessage, ProviderResponse, ToolCallContent } from "../types/messages.ts";
 import type { StreamEvent, TokenUsage } from "../types/events.ts";
 import { StreamEventType } from "../types/events.ts";
-import { ContentPartType } from "../types/messages.ts";
+import { MessageRole, ContentPartType } from "../types/messages.ts";
+
+// —— Anthropic SDK 事件/内容类型枚举 ——
+// SDK 本身用字符串字面量定义这些类型，我们用枚举包装以在 switch 中获得穷举检查。
+
+/** Anthropic 流式事件类型——SDK stream() 返回的 event.type 值 */
+enum AnthropicStreamEvent {
+  CONTENT_BLOCK_DELTA = "content_block_delta",
+  CONTENT_BLOCK_START = "content_block_start",
+  CONTENT_BLOCK_STOP = "content_block_stop",
+  MESSAGE_DELTA = "message_delta",
+  MESSAGE_START = "message_start",
+  MESSAGE_STOP = "message_stop",
+  INPUT_JSON_DELTA = "input_json_delta",
+}
+
+/** Anthropic 响应 content block 类型——response.content[].type 的可能值 */
+enum AnthropicBlockType {
+  TEXT = "text",
+  TOOL_USE = "tool_use",
+}
+
+/** Anthropic delta 子类型——content_block_delta 中 delta.type 的可能值 */
+enum AnthropicDeltaType {
+  TEXT_DELTA = "text_delta",
+  THINKING_DELTA = "thinking_delta",
+}
 
 /** Anthropic Provider 配置 */
 export interface AnthropicProviderOptions {
@@ -51,18 +77,18 @@ export class AnthropicProvider implements Provider {
       const eventType: string = event.type;
 
       switch (eventType) {
-        case "content_block_delta": {
+        case AnthropicStreamEvent.CONTENT_BLOCK_DELTA: {
           const delta = (event as { type: string; delta: { type: string; text?: string; thinking?: string } }).delta;
-          if (delta.type === "text_delta" && delta.text !== void 0) {
+          if (delta.type === AnthropicDeltaType.TEXT_DELTA && delta.text !== void 0) {
             yield { type: StreamEventType.TextDelta, content: delta.text };
-          } else if (delta.type === "thinking_delta" && delta.thinking !== void 0) {
+          } else if (delta.type === AnthropicDeltaType.THINKING_DELTA && delta.thinking !== void 0) {
             yield { type: StreamEventType.ThinkingDelta, content: delta.thinking };
           }
           break;
         }
-        case "content_block_start": {
+        case AnthropicStreamEvent.CONTENT_BLOCK_START: {
           const contentBlock = (event as { type: string; content_block: { type: string; id?: string; name?: string } }).content_block;
-          if (contentBlock.type === "tool_use" && contentBlock.id !== void 0 && contentBlock.name !== void 0) {
+          if (contentBlock.type === AnthropicBlockType.TOOL_USE && contentBlock.id !== void 0 && contentBlock.name !== void 0) {
             toolCallBuffers.set(contentBlock.id, {
               name: contentBlock.name,
               input: "",
@@ -70,10 +96,10 @@ export class AnthropicProvider implements Provider {
           }
           break;
         }
-        case "content_block_stop": {
+        case AnthropicStreamEvent.CONTENT_BLOCK_STOP: {
           break;
         }
-        case "message_delta": {
+        case AnthropicStreamEvent.MESSAGE_DELTA: {
           const msgDelta = event as { type: string; delta: { stop_reason: string | null }; usage?: { input_tokens?: number; output_tokens?: number } };
           const stopReason = msgDelta.delta.stop_reason;
           if (stopReason === "end_turn" || stopReason === "max_tokens") {
@@ -101,21 +127,20 @@ export class AnthropicProvider implements Provider {
           }
           break;
         }
-        case "message_start":
-        case "message_stop":
+        case AnthropicStreamEvent.MESSAGE_START:
+        case AnthropicStreamEvent.MESSAGE_STOP:
           break;
-        default: {
-          // 处理 input_json_delta 等其他事件
-          if (eventType === "input_json_delta") {
-            const jsonDelta = event as { type: string; partial_json: string; index: number };
-            const entries = Array.from(toolCallBuffers.entries());
-            const entry = entries[jsonDelta.index];
-            if (entry !== void 0) {
-              entry[1].input += jsonDelta.partial_json;
-            }
+        case AnthropicStreamEvent.INPUT_JSON_DELTA: {
+          const jsonDelta = event as { type: string; partial_json: string; index: number };
+          const entries = Array.from(toolCallBuffers.entries());
+          const entry = entries[jsonDelta.index];
+          if (entry !== void 0) {
+            entry[1].input += jsonDelta.partial_json;
           }
           break;
         }
+        default:
+          break;
       }
     }
   }
@@ -129,9 +154,9 @@ export class AnthropicProvider implements Provider {
 
     const formatted: Anthropic.MessageParam[] = chatMessages.map((m) => {
       switch (m.role) {
-        case "user":
+        case MessageRole.User:
           return { role: "user" as const, content: m.content };
-        case "assistant": {
+        case MessageRole.Assistant: {
           if (m.toolCalls !== void 0 && m.toolCalls.length > 0) {
             const content: Anthropic.ContentBlockParam[] = m.toolCalls.map((tc) => ({
               type: "tool_use" as const,
@@ -146,7 +171,7 @@ export class AnthropicProvider implements Provider {
           }
           return { role: "assistant" as const, content: m.content };
         }
-        case "tool":
+        case MessageRole.Tool:
           return {
             role: "user" as const,
             content: [{
@@ -187,10 +212,10 @@ export class AnthropicProvider implements Provider {
 
     for (const block of response.content) {
       switch (block.type) {
-        case "text":
+        case AnthropicBlockType.TEXT:
           content += block.text;
           break;
-        case "tool_use":
+        case AnthropicBlockType.TOOL_USE:
           toolCalls.push({
             type: ContentPartType.ToolCall,
             callId: block.id,

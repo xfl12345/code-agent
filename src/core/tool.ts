@@ -13,6 +13,25 @@
  * 方便运行时遍历和 switch 穷举。
  */
 
+/**
+ * 内置工具名称——所有硬编码注册的工具统一在此枚举
+ *
+ * 设计缘由：工具名在多处被 switch 匹配（readOnly 判断、路径提取、并发安全分级），
+ * 用枚举可以在编译期发现拼写错误，且新增工具时 IDE 会提示更新所有 switch。
+ */
+export enum BuiltinToolName {
+  BASH = "bash",
+  READ = "read",
+  WRITE = "write",
+  EDIT = "edit",
+  GLOB = "glob",
+  GREP = "grep",
+  CONTAINER = "container",
+}
+
+/** 所有内置工具名——从 enum 派生的常量数组 */
+export const BuiltinToolNames: readonly string[] = Object.values(BuiltinToolName);
+
 /** 工具参数类型——限定为 JSON Schema 支持的基本类型 */
 export enum LiteralParameterType {
   String = "string",

@@ -184,28 +184,28 @@ function setupSkillRegistry(): SkillRegistry {
  * runSingle 和 runInteractive 的事件处理逻辑完全一致，
  * 抽取为公共函数避免重复代码。
  */
-function handleStreamEvent(event: { type: string; content?: string; toolName?: string; message?: string; isError?: boolean }, encoder: TextEncoder): void {
+function handleStreamEvent(event: StreamEvent, encoder: TextEncoder): void {
   switch (event.type) {
-    case "text_delta":
+    case StreamEventType.TextDelta:
       // 文本增量输出：使用 writeSync 实现无缓冲的实时输出
       Deno.stdout.writeSync(encoder.encode(event.content));
       break;
-    case "tool_call":
+    case StreamEventType.ToolCall:
       // 工具调用提示：让用户知道 Agent 正在使用哪个工具
       console.log(`\n[tool: ${event.toolName}]`);
       break;
-    case "tool_result":
+    case StreamEventType.ToolResult:
       // 工具结果摘要：截断到 200 字符避免刷屏
-      console.log(`\n[result: ${event.content!.slice(0, 200)}${event.content!.length > 200 ? "..." : ""}]`);
+      console.log(`\n[result: ${event.content.slice(0, 200)}${event.content.length > 200 ? "..." : ""}]`);
       break;
-    case "thinking_delta":
+    case StreamEventType.ThinkingDelta:
       // 思考过程静默处理，不在终端显示
       break;
-    case "complete":
+    case StreamEventType.Complete:
       // Agent 完成响应后输出换行，保持终端整洁
       console.log("\n");
       break;
-    case "error":
+    case StreamEventType.Error:
       // 错误信息输出到 stderr，与正常输出分离
       console.error(`\nError: ${event.message}`);
       break;
@@ -332,12 +332,12 @@ function handleSlashCommand(
   const arg = parts.slice(1).join(" ");
 
   switch (cmd) {
-    case "/exit":
-    case "/quit":
+    case SlashCommand.EXIT:
+    case SlashCommand.QUIT:
       console.log("Goodbye!");
       return true;
 
-    case "/help":
+    case SlashCommand.HELP:
       console.log("/help          - Show this help");
       console.log("/exit          - Exit the REPL");
       console.log("/clear         - Clear session history");
@@ -352,12 +352,12 @@ function handleSlashCommand(
       }
       return false;
 
-    case "/clear":
+    case SlashCommand.CLEAR:
       // TODO: 应该调用 session.clear() 来实际清除历史
       console.log("Session cleared.");
       return false;
 
-    case "/session": {
+    case SlashCommand.SESSION: {
       // 显示会话元数据，方便调试
       const meta = agent.session.getMetadata();
       console.log(`Session: ${meta.id}`);
@@ -366,7 +366,7 @@ function handleSlashCommand(
       return false;
     }
 
-    case "/toolset":
+    case SlashCommand.TOOLSET:
       // Hermes 核心专属命令——运行时切换工具组
       if (coreName !== CoreName.Hermes) {
         console.log("/toolset is only available in Hermes core. Use --core hermes to enable.");
@@ -375,7 +375,7 @@ function handleSlashCommand(
       handleToolsetCommand(agent as HermesAgent, arg);
       return false;
 
-    case "/skill":
+    case SlashCommand.SKILL:
       // OpenClaw 核心专属命令——加载 Skill
       if (coreName !== CoreName.OpenClaw) {
         console.log("/skill is only available in OpenClaw core. Use --core openclaw to enable.");
@@ -436,12 +436,32 @@ function handleSkillCommand(agent: OpenClawAgent, arg: string): void {
   }
 }
 
-// 需要导入 StreamEvent 和 AgentRunOptions 类型
+// 类型导入：用于 handleSlashCommand 等函数的参数类型标注
+import { StreamEventType } from "../types/events.ts";
 import type { StreamEvent } from "../types/events.ts";
 import type { AgentRunOptions } from "../core/agent.ts";
 import type { Provider } from "../core/provider.ts";
 import type { Session } from "../core/session.ts";
 import type { Tool } from "../core/tool.ts";
+
+/**
+ * REPL Slash 命令枚举
+ *
+ * 设计缘由：Slash 命令是 REPL 的控制指令，与用户发给 Agent 的 prompt 区分。
+ * 用枚举可以在 switch 中获得穷举检查，新增命令时 IDE 会提示更新所有 case。
+ */
+enum SlashCommand {
+  EXIT = "/exit",
+  QUIT = "/quit",
+  HELP = "/help",
+  CLEAR = "/clear",
+  SESSION = "/session",
+  TOOLSET = "/toolset",
+  SKILL = "/skill",
+}
+
+/** 所有 Slash 命令值——用于判断输入是否为合法命令 */
+const SlashCommands: readonly string[] = Object.values(SlashCommand);
 
 /**
  * CLI 主入口函数

@@ -10,7 +10,7 @@
  * 用 Map 而非 Object 存储是因为 Map 的 key 不限于 string 子集，
  * 且遍历顺序是插入顺序，行为可预测。
  */
-import { ToolAvailability } from "../core/tool.ts";
+import { ToolAvailability, BuiltinToolName } from "../core/tool.ts";
 import type { Tool, ToolInfo, ToolCall, ToolResult, AvailableTool } from "../core/tool.ts";
 
 /** 工具注册表 */
@@ -143,9 +143,9 @@ export class ToolRegistry {
     const info = tool.info();
     // 读操作类工具标记为 readOnly
     switch (info.name) {
-      case "read":
-      case "glob":
-      case "grep":
+      case BuiltinToolName.READ:
+      case BuiltinToolName.GLOB:
+      case BuiltinToolName.GREP:
         return true;
       default:
         return false;

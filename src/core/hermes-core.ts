@@ -23,6 +23,7 @@
 import type { Provider } from "./provider.ts";
 import type { Session } from "./session.ts";
 import type { Tool, ToolCall, ToolResult } from "./tool.ts";
+import { BuiltinToolName } from "./tool.ts";
 import type { Agent, AgentRunOptions, CoreFactory } from "./agent.ts";
 import { CoreName } from "./agent.ts";
 import type { StreamEvent } from "../types/events.ts";
@@ -66,16 +67,16 @@ const NEVER_PARALLEL_TOOLS: ReadonlySet<string> = new Set([
 
 /** 总是可以安全并发的工具集合（只读、无共享状态） */
 const PARALLEL_SAFE_TOOLS: ReadonlySet<string> = new Set([
-  "read",
-  "glob",
-  "grep",
+  BuiltinToolName.READ,
+  BuiltinToolName.GLOB,
+  BuiltinToolName.GREP,
 ]);
 
 /** 路径作用域工具——同路径不并发，不同路径可并发 */
 const PATH_SCOPED_TOOLS: ReadonlySet<string> = new Set([
-  "read",
-  "write",
-  "edit",
+  BuiltinToolName.READ,
+  BuiltinToolName.WRITE,
+  BuiltinToolName.EDIT,
 ]);
 
 /**
@@ -99,13 +100,13 @@ function extractPathFromArgs(toolName: string, argsJson: string): string {
     const args = JSON.parse(argsJson);
     // 不同工具的路径参数名不同
     switch (toolName) {
-      case "read":
-      case "write":
-      case "edit":
+      case BuiltinToolName.READ:
+      case BuiltinToolName.WRITE:
+      case BuiltinToolName.EDIT:
         return args.file_path ?? args.path ?? "";
-      case "glob":
+      case BuiltinToolName.GLOB:
         return args.pattern ?? "";
-      case "grep":
+      case BuiltinToolName.GREP:
         return args.path ?? "";
       default:
         return "";

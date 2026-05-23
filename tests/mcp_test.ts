@@ -10,7 +10,7 @@
  */
 import { assertEquals, assertNotEquals } from "@std/assert";
 import type { McpRequest, McpResponse, McpTransport, McpToolDefinition } from "../src/mcp/client.ts";
-import { McpToolAdapter, McpClient } from "../src/mcp/client.ts";
+import { McpToolAdapter, McpClient, McpTransportType } from "../src/mcp/client.ts";
 import type { ToolInfo } from "../src/core/tool.ts";
 
 // —— Mock 传输层——用于测试不启动真实子进程 ——
@@ -223,7 +223,7 @@ Deno.test("MockTransport: close 设置关闭状态", () => {
 Deno.test("McpClient: 初始状态为未连接", () => {
   const client = new McpClient({
     name: "test-server",
-    transport: "stdio",
+    transport: McpTransportType.STDIO,
     command: "echo",
     args: [],
   });
@@ -233,7 +233,7 @@ Deno.test("McpClient: 初始状态为未连接", () => {
 Deno.test("McpClient: getServerInfo 初始为 null", () => {
   const client = new McpClient({
     name: "test-server",
-    transport: "stdio",
+    transport: McpTransportType.STDIO,
     command: "echo",
   });
   assertEquals(client.getServerInfo(), null);
@@ -242,7 +242,7 @@ Deno.test("McpClient: getServerInfo 初始为 null", () => {
 Deno.test("McpClient: getDiscoveredTools 初始为空", () => {
   const client = new McpClient({
     name: "test-server",
-    transport: "stdio",
+    transport: McpTransportType.STDIO,
     command: "echo",
   });
   assertEquals(client.getDiscoveredTools().length, 0);
