@@ -23,7 +23,7 @@ export enum StreamEventType {
 }
 
 /** 所有合法的事件类型值——从 enum 派生的常量数组 */
-export const StreamEventTypes: readonly string[] = Object.values(StreamEventType);
+export const StreamEventTypes: readonly StreamEventType[] = Object.values(StreamEventType);
 
 /** 文本增量事件 */
 export interface TextDeltaEvent {

@@ -30,7 +30,7 @@ export enum BuiltinToolName {
 }
 
 /** 所有内置工具名——从 enum 派生的常量数组 */
-export const BuiltinToolNames: readonly string[] = Object.values(BuiltinToolName);
+export const BuiltinToolNames: readonly BuiltinToolName[] = Object.values(BuiltinToolName);
 
 /** 工具参数类型——限定为 JSON Schema 支持的基本类型 */
 export enum LiteralParameterType {
@@ -42,7 +42,7 @@ export enum LiteralParameterType {
 }
 
 /** 所有合法的参数类型——从 enum 派生 */
-export const LiteralParameterTypes: readonly string[] = Object.values(LiteralParameterType);
+export const LiteralParameterTypes: readonly LiteralParameterType[] = Object.values(LiteralParameterType);
 
 /** 工具参数定义——描述单个参数的类型和含义 */
 export interface ToolParameter {
@@ -99,7 +99,7 @@ export enum ToolAvailability {
 }
 
 /** 所有可用性状态值 */
-export const ToolAvailabilities: readonly string[] = Object.values(ToolAvailability);
+export const ToolAvailabilities: readonly ToolAvailability[] = Object.values(ToolAvailability);
 
 /**
  * 带可用性检查的工具接口

@@ -34,7 +34,7 @@ export enum McpTransportType {
 }
 
 /** 所有传输方式值——从 enum 派生 */
-export const McpTransportTypes: readonly string[] = Object.values(McpTransportType);
+export const McpTransportTypes: readonly McpTransportType[] = Object.values(McpTransportType);
 
 /** MCP 传输层接口 */
 export interface McpTransport {

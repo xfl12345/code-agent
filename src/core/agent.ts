@@ -64,7 +64,7 @@ export enum CoreName {
 }
 
 /** 所有核心名称——从 enum 派生的常量数组 */
-export const CoreNames: readonly string[] = Object.values(CoreName);
+export const CoreNames: readonly CoreName[] = Object.values(CoreName);
 
 /**
  * 核心工厂接口——根据名称创建对应的 Agent 实现

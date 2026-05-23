@@ -20,7 +20,7 @@ export enum MessageRole {
 }
 
 /** 所有合法的角色值——从 enum 派生的常量数组 */
-export const MessageRoles: readonly string[] = Object.values(MessageRole);
+export const MessageRoles: readonly MessageRole[] = Object.values(MessageRole);
 
 /** 存储层消息内容的 part 类型标识 */
 export enum ContentPartType {
@@ -31,7 +31,7 @@ export enum ContentPartType {
 }
 
 /** 所有合法的 part 类型值 */
-export const ContentPartTypes: readonly string[] = Object.values(ContentPartType);
+export const ContentPartTypes: readonly ContentPartType[] = Object.values(ContentPartType);
 
 // —— 存储层消息内容（多态 part） ——
 

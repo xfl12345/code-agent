@@ -461,7 +461,7 @@ enum SlashCommand {
 }
 
 /** 所有 Slash 命令值——用于判断输入是否为合法命令 */
-const SlashCommands: readonly string[] = Object.values(SlashCommand);
+const SlashCommands: readonly SlashCommand[] = Object.values(SlashCommand);
 
 /**
  * CLI 主入口函数

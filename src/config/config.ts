@@ -37,7 +37,7 @@ export enum TruncationStrategy {
  * 所有截断策略值的数组，用于配置校验时检查用户输入是否合法
  * 通过 Object.values(enum) 自动生成，与枚举定义保持同步
  */
-export const TruncationStrategies: readonly string[] = Object.values(TruncationStrategy);
+export const TruncationStrategies: readonly TruncationStrategy[] = Object.values(TruncationStrategy);
 
 /**
  * 上下文配置 —— 控制 Agent 的上下文窗口行为

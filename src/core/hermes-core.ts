@@ -58,7 +58,7 @@ export enum ConcurrencySafety {
 }
 
 /** 所有安全等级 */
-export const ConcurrencySafeties: readonly string[] = Object.values(ConcurrencySafety);
+export const ConcurrencySafeties: readonly ConcurrencySafety[] = Object.values(ConcurrencySafety);
 
 /** 永远不能并发的工具集合 */
 const NEVER_PARALLEL_TOOLS: ReadonlySet<string> = new Set([
@@ -154,7 +154,7 @@ export enum ProviderErrorClass {
 }
 
 /** 所有错误分类 */
-export const ProviderErrorClasses: readonly string[] = Object.values(ProviderErrorClass);
+export const ProviderErrorClasses: readonly ProviderErrorClass[] = Object.values(ProviderErrorClass);
 
 /**
  * 最大重试次数

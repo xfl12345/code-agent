@@ -293,10 +293,10 @@ Deno.test("ConcurrencySafety: 枚举值正确", () => {
 
 Deno.test("ConcurrencySafety: ConcurrencySafeties 包含所有枚举值", () => {
   assertEquals(ConcurrencySafeties.length, 4);
-  assertEquals(ConcurrencySafeties.includes("never_parallel"), true);
-  assertEquals(ConcurrencySafeties.includes("parallel_safe"), true);
-  assertEquals(ConcurrencySafeties.includes("path_scoped"), true);
-  assertEquals(ConcurrencySafeties.includes("sequential"), true);
+  assertEquals(ConcurrencySafeties.includes(ConcurrencySafety.NeverParallel), true);
+  assertEquals(ConcurrencySafeties.includes(ConcurrencySafety.ParallelSafe), true);
+  assertEquals(ConcurrencySafeties.includes(ConcurrencySafety.PathScoped), true);
+  assertEquals(ConcurrencySafeties.includes(ConcurrencySafety.Sequential), true);
 });
 
 // —— ProviderErrorClass 枚举测试 ——
