@@ -282,7 +282,13 @@ function mergeConfig(base: AppConfig, overlay: Partial<AppConfig>): AppConfig {
  * 可能使用不同的配置。这是有意为之的设计：让开发者可以在不同分支或环境中
  * 使用不同的配置文件。
  */
-function getConfigPaths(): { global: string; project: string } {
+/** 配置文件路径对——全局配置 + 项目配置 */
+interface ConfigPaths {
+  global: string;
+  project: string;
+}
+
+function getConfigPaths(): ConfigPaths {
   // 兼容 Unix (HOME) 和 Windows (USERPROFILE) 的家目录环境变量
   const home = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE") ?? ".";
   return {

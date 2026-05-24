@@ -89,18 +89,47 @@ export interface McpToolDefinition {
   };
 }
 
+/** MCP 工具调用结果——tools/call 返回的 result 字段 */
+interface McpToolCallResult {
+  readonly content: Array<{ readonly type: string; readonly text?: string }>;
+}
+
+/** MCP 工具列表结果——tools/list 返回的 result 字段 */
+interface McpToolsListResult {
+  readonly tools: McpToolDefinition[];
+}
+
+/** MCP 工具能力声明 */
+interface McpToolsCapability {
+  readonly listChanged?: boolean;
+}
+
+/** MCP 资源能力声明 */
+interface McpResourcesCapability {
+  readonly subscribe?: boolean;
+  readonly listChanged?: boolean;
+}
+
+/** MCP 提示词能力声明 */
+interface McpPromptsCapability {
+  readonly listChanged?: boolean;
+}
+
+/** MCP Server 信息 */
+interface McpServerInfo {
+  readonly name: string;
+  readonly version: string;
+}
+
 /** MCP 初始化响应 */
 export interface McpInitializeResult {
   readonly protocolVersion: string;
   readonly capabilities: {
-    readonly tools?: { listChanged?: boolean };
-    readonly resources?: { subscribe?: boolean; listChanged?: boolean };
-    readonly prompts?: { listChanged?: boolean };
+    readonly tools?: McpToolsCapability;
+    readonly resources?: McpResourcesCapability;
+    readonly prompts?: McpPromptsCapability;
   };
-  readonly serverInfo: {
-    readonly name: string;
-    readonly version: string;
-  };
+  readonly serverInfo: McpServerInfo;
 }
 
 /**
@@ -287,7 +316,7 @@ export class McpToolAdapter implements Tool {
       }
 
       // MCP 工具调用结果的 content 是一组 content blocks
-      const result = response.result as { content: Array<{ type: string; text?: string }> };
+      const result = response.result as McpToolCallResult;
       const textParts: string[] = [];
       if (result.content !== void 0) {
         for (const block of result.content) {
@@ -394,7 +423,7 @@ export class McpClient {
       return [];
     }
 
-    const result = response.result as { tools: McpToolDefinition[] };
+    const result = response.result as McpToolsListResult;
     if (result.tools === void 0) {
       return [];
     }

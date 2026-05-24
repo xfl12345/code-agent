@@ -32,6 +32,51 @@ enum AnthropicDeltaType {
   THINKING_DELTA = "thinking_delta",
 }
 
+// —— Anthropic SDK 流式事件的内部类型 ——
+// SDK 的 stream() 返回 MessageStreamEvent 联合类型，
+// 但每个变体的 delta/content_block 字段需要用 as 断言提取。
+// 这里用 interface 定义断言目标，避免重复写内联类型。
+
+/** content_block_delta 事件中 delta 字段的形状 */
+interface AnthropicContentBlockDelta {
+  readonly type: string;
+  readonly text?: string;
+  readonly thinking?: string;
+}
+
+/** content_block_start 事件中 content_block 字段的形状 */
+interface AnthropicContentBlockStart {
+  readonly type: string;
+  readonly id?: string;
+  readonly name?: string;
+}
+
+/** message_delta 事件的整体形状 */
+interface AnthropicMessageDeltaEvent {
+  readonly type: string;
+  readonly delta: { readonly stop_reason: string | null };
+  readonly usage?: AnthropicUsage;
+}
+
+/** input_json_delta 事件的整体形状 */
+interface AnthropicInputJsonDeltaEvent {
+  readonly type: string;
+  readonly partial_json: string;
+  readonly index: number;
+}
+
+/** Anthropic SDK 返回的 token 用量格式 */
+interface AnthropicUsage {
+  readonly input_tokens?: number;
+  readonly output_tokens?: number;
+}
+
+/** 工具调用缓冲区——流式接收 input_json_delta 时逐步拼接 */
+interface ToolCallBuffer {
+  name: string;
+  input: string;
+}
+
 /** Anthropic Provider 配置 */
 export interface AnthropicProviderOptions {
   readonly apiKey: string;
@@ -71,14 +116,14 @@ export class AnthropicProvider implements Provider {
     const params = this.buildParams(messages, tools);
     const stream = this.client.messages.stream(params);
 
-    const toolCallBuffers: Map<string, { name: string; input: string }> = new Map();
+    const toolCallBuffers: Map<string, ToolCallBuffer> = new Map();
 
     for await (const event of stream) {
       const eventType: string = event.type;
 
       switch (eventType) {
         case AnthropicStreamEvent.CONTENT_BLOCK_DELTA: {
-          const delta = (event as { type: string; delta: { type: string; text?: string; thinking?: string } }).delta;
+          const delta = (event as { type: string; delta: AnthropicContentBlockDelta }).delta;
           if (delta.type === AnthropicDeltaType.TEXT_DELTA && delta.text !== void 0) {
             yield { type: StreamEventType.TextDelta, content: delta.text };
           } else if (delta.type === AnthropicDeltaType.THINKING_DELTA && delta.thinking !== void 0) {
@@ -87,7 +132,7 @@ export class AnthropicProvider implements Provider {
           break;
         }
         case AnthropicStreamEvent.CONTENT_BLOCK_START: {
-          const contentBlock = (event as { type: string; content_block: { type: string; id?: string; name?: string } }).content_block;
+          const contentBlock = (event as { type: string; content_block: AnthropicContentBlockStart }).content_block;
           if (contentBlock.type === AnthropicBlockType.TOOL_USE && contentBlock.id !== void 0 && contentBlock.name !== void 0) {
             toolCallBuffers.set(contentBlock.id, {
               name: contentBlock.name,
@@ -100,7 +145,7 @@ export class AnthropicProvider implements Provider {
           break;
         }
         case AnthropicStreamEvent.MESSAGE_DELTA: {
-          const msgDelta = event as { type: string; delta: { stop_reason: string | null }; usage?: { input_tokens?: number; output_tokens?: number } };
+          const msgDelta = event as AnthropicMessageDeltaEvent;
           const stopReason = msgDelta.delta.stop_reason;
           if (stopReason === "end_turn" || stopReason === "max_tokens") {
             const usage = this.extractUsage(msgDelta.usage);
@@ -131,7 +176,7 @@ export class AnthropicProvider implements Provider {
         case AnthropicStreamEvent.MESSAGE_STOP:
           break;
         case AnthropicStreamEvent.INPUT_JSON_DELTA: {
-          const jsonDelta = event as { type: string; partial_json: string; index: number };
+          const jsonDelta = event as AnthropicInputJsonDeltaEvent;
           const entries = Array.from(toolCallBuffers.entries());
           const entry = entries[jsonDelta.index];
           if (entry !== void 0) {
@@ -240,7 +285,7 @@ export class AnthropicProvider implements Provider {
     };
   }
 
-  private extractUsage(usage?: { input_tokens?: number; output_tokens?: number }): TokenUsage {
+  private extractUsage(usage?: AnthropicUsage): TokenUsage {
     const prompt = usage?.input_tokens ?? 0;
     const completion = usage?.output_tokens ?? 0;
     return {

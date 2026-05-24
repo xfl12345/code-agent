@@ -21,7 +21,7 @@ import { parseArgs } from "@std/cli/parse-args";
 import { VERSION } from "../version.ts";
 import { loadConfig } from "../config/config.ts";
 import { CoreName, AgentRunMode } from "../core/agent.ts";
-import type { CoreFactory } from "../core/agent.ts";
+import type { CoreFactory, Agent } from "../core/agent.ts";
 import { ToolAvailability } from "../core/tool.ts";
 import { AnthropicProvider } from "../provider/anthropic.ts";
 import { ToolRegistry } from "../tools/registry.ts";
@@ -145,7 +145,19 @@ function createCoreFactory(
  * - 工具按固定顺序注册，这个顺序决定了 LLM 在工具列表中的展示顺序，
  *   可能影响模型的工具选择偏好。
  */
-async function setupToolRegistry(config: { runtime: "docker" | "podman"; defaultImage: string; timeout: number }): Promise<ToolRegistry> {
+/**
+ * 容器工具配置——从 AgentConfig.tools.container 传入
+ *
+ * 运行时类型（docker/podman）、默认镜像、超时时间三个参数
+ * 来自配置文件的 tools.container 节。
+ */
+interface ContainerToolConfig {
+  runtime: "docker" | "podman";
+  defaultImage: string;
+  timeout: number;
+}
+
+async function setupToolRegistry(config: ContainerToolConfig): Promise<ToolRegistry> {
   const registry = new ToolRegistry();
 
   // 基础工具：直接注册，无需检测可用性
@@ -322,7 +334,7 @@ async function runInteractive(
  */
 function handleSlashCommand(
   input: string,
-  agent: { readonly provider: Provider; readonly session: Session; readonly tools: readonly Tool[]; run(prompt: string, options: AgentRunOptions): AsyncGenerator<StreamEvent>; abort(): void },
+  agent: Agent,
   coreName: CoreName,
   _encoder: TextEncoder,
 ): boolean {
@@ -436,13 +448,9 @@ function handleSkillCommand(agent: OpenClawAgent, arg: string): void {
   }
 }
 
-// 类型导入：用于 handleSlashCommand 等函数的参数类型标注
+// 类型导入：用于 handleStreamEvent 等函数的参数类型标注
 import { StreamEventType } from "../types/events.ts";
 import type { StreamEvent } from "../types/events.ts";
-import type { AgentRunOptions } from "../core/agent.ts";
-import type { Provider } from "../core/provider.ts";
-import type { Session } from "../core/session.ts";
-import type { Tool } from "../core/tool.ts";
 
 /**
  * REPL Slash 命令枚举

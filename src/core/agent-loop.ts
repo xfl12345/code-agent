@@ -15,7 +15,7 @@
  */
 import type { Provider } from "./provider.ts";
 import type { Session } from "./session.ts";
-import type { Tool, ToolCall, ToolResult } from "./tool.ts";
+import type { Tool, ToolCall, ToolResult, IndexedToolCall } from "./tool.ts";
 import type { Agent, AgentRunOptions, CoreFactory } from "./agent.ts";
 import { AgentRunMode, CoreName } from "./agent.ts";
 import type { StreamEvent } from "../types/events.ts";
@@ -202,8 +202,8 @@ export class AgentLoop implements Agent {
    * 这是混合策略（参见 Negotiation.md 1.3 方案 C）
    */
   private async executeToolCalls(calls: readonly ToolCallContent[]): Promise<ToolResult[]> {
-    const readOnlyCalls: { index: number; call: ToolCall }[] = [];
-    const writeCalls: { index: number; call: ToolCall }[] = [];
+    const readOnlyCalls: IndexedToolCall[] = [];
+    const writeCalls: IndexedToolCall[] = [];
 
     for (let i = 0; i < calls.length; i++) {
       const tc = calls[i];

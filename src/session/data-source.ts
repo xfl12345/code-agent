@@ -13,6 +13,11 @@ import { MessageEntity } from "./entities.ts";
 import { join } from "@std/path";
 import { ensureDir } from "@std/fs/ensure-dir";
 
+/** better-sqlite3 数据库实例——仅声明 prepareDatabase 回调所需的 pragma 方法 */
+interface BetterSqlite3Database {
+  pragma(pragma: string): void;
+}
+
 /** 创建 TypeORM DataSource */
 export async function createDataSource(dbPath?: string): Promise<DataSource> {
   // 默认数据库路径：项目目录下的 .agent/data.db
@@ -27,7 +32,7 @@ export async function createDataSource(dbPath?: string): Promise<DataSource> {
     entities: [SessionEntity, MessageEntity],
     synchronize: true, // 开发阶段自动同步 schema
     logging: false,
-    prepareDatabase: (db: { pragma: (pragma: string) => void }) => {
+    prepareDatabase: (db: BetterSqlite3Database) => {
       // 开启 WAL 模式——读写不互相阻塞，性能更好
       db.pragma("journal_mode = WAL");
       // 开启外键约束（SQLite 默认关闭）

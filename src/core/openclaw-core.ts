@@ -13,7 +13,7 @@
  */
 import type { Provider } from "./provider.ts";
 import type { Session } from "./session.ts";
-import type { Tool, ToolCall, ToolResult } from "./tool.ts";
+import type { Tool, ToolCall, ToolResult, IndexedToolCall } from "./tool.ts";
 import type { Agent, AgentRunOptions, CoreFactory } from "./agent.ts";
 import { CoreName } from "./agent.ts";
 import type { StreamEvent } from "../types/events.ts";
@@ -185,8 +185,8 @@ export class OpenClawAgent implements Agent {
   }
 
   private async executeToolCalls(calls: readonly ToolCallContent[]): Promise<ToolResult[]> {
-    const readOnlyCalls: { index: number; call: ToolCall }[] = [];
-    const writeCalls: { index: number; call: ToolCall }[] = [];
+    const readOnlyCalls: IndexedToolCall[] = [];
+    const writeCalls: IndexedToolCall[] = [];
 
     for (let i = 0; i < calls.length; i++) {
       const tc = calls[i];

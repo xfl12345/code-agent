@@ -22,7 +22,7 @@
  */
 import type { Provider } from "./provider.ts";
 import type { Session } from "./session.ts";
-import type { Tool, ToolCall, ToolResult } from "./tool.ts";
+import type { Tool, ToolCall, ToolResult, IndexedToolCall } from "./tool.ts";
 import { BuiltinToolName } from "./tool.ts";
 import type { Agent, AgentRunOptions, CoreFactory } from "./agent.ts";
 import { CoreName } from "./agent.ts";
@@ -368,8 +368,8 @@ export class HermesAgent implements Agent {
     const results: ToolResult[] = new Array(calls.length);
 
     // —— 第一步：分类所有工具调用 ——
-    const concurrentCalls: { index: number; call: ToolCall }[] = [];
-    const serialCalls: { index: number; call: ToolCall }[] = [];
+    const concurrentCalls: IndexedToolCall[] = [];
+    const serialCalls: IndexedToolCall[] = [];
 
     // 路径冲突检测：记录已占用的路径
     const reservedPaths: string[] = [];
@@ -439,10 +439,10 @@ export class HermesAgent implements Agent {
    * 分成多个批次逐批执行，避免同时打开过多文件描述符。
    */
   private batchCalls(
-    calls: { index: number; call: ToolCall }[],
+    calls: IndexedToolCall[],
     batchSize: number,
-  ): { index: number; call: ToolCall }[][] {
-    const batches: { index: number; call: ToolCall }[][] = [];
+  ): IndexedToolCall[][] {
+    const batches: IndexedToolCall[][] = [];
     for (let i = 0; i < calls.length; i += batchSize) {
       batches.push(calls.slice(i, i + batchSize));
     }

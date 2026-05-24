@@ -102,6 +102,17 @@ export enum ToolAvailability {
 export const ToolAvailabilities: readonly ToolAvailability[] = Object.values(ToolAvailability);
 
 /**
+ * 带索引的工具调用——并发执行时需要保持原始顺序
+ *
+ * Agent Loop 将 ToolCallContent 数组分组为并发/串行队列，
+ * 执行完毕后按 index 写回结果数组，保持与原始调用一致的顺序。
+ */
+export interface IndexedToolCall {
+  readonly index: number;
+  readonly call: ToolCall;
+}
+
+/**
  * 带可用性检查的工具接口
  * 某些工具依赖外部环境（如 docker/podman），启动时需要检测。
  * 不可用的工具不会发给 LLM，避免 LLM 调用后执行失败。
