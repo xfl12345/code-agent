@@ -116,28 +116,48 @@ export class AnthropicProvider implements Provider {
     const params = this.buildParams(messages, tools);
     const stream = this.client.messages.stream(params);
 
-    const toolCallBuffers: Map<string, ToolCallBuffer> = new Map();
+    // 用数组存储 tool call buffer，index 与 SDK 的 content block index 对应
+    // SDK 的 index 是所有 content block 的全局序号（0=文本, 1=第一个工具调用, ...），
+    // 所以用数组 + index 比 Map 更可靠
+    const toolCallBuffers: (ToolCallBuffer & { callId: string })[] = [];
+
+    // 辅助函数：确保数组足够大
+    function ensureBuffer(index: number): void {
+      while (toolCallBuffers.length <= index) {
+        toolCallBuffers.push({ callId: "", name: "", input: "" });
+      }
+    }
 
     for await (const event of stream) {
       const eventType: string = event.type;
 
       switch (eventType) {
         case AnthropicStreamEvent.CONTENT_BLOCK_DELTA: {
-          const delta = (event as { type: string; delta: AnthropicContentBlockDelta }).delta;
+          const rawEvent = event as { type: string; index: number; delta: { type: string; text?: string; thinking?: string; partial_json?: string } };
+          const delta = rawEvent.delta;
           if (delta.type === AnthropicDeltaType.TEXT_DELTA && delta.text !== void 0) {
             yield { type: StreamEventType.TextDelta, content: delta.text };
           } else if (delta.type === AnthropicDeltaType.THINKING_DELTA && delta.thinking !== void 0) {
             yield { type: StreamEventType.ThinkingDelta, content: delta.thinking };
+          } else if (delta.type === AnthropicStreamEvent.INPUT_JSON_DELTA && delta.partial_json !== void 0) {
+            // input_json_delta 是 content_block_delta 的子类型，通过 index 定位 buffer
+            const buf = toolCallBuffers[rawEvent.index];
+            if (buf !== void 0) {
+              buf.input += delta.partial_json;
+            }
           }
           break;
         }
         case AnthropicStreamEvent.CONTENT_BLOCK_START: {
-          const contentBlock = (event as { type: string; content_block: AnthropicContentBlockStart }).content_block;
+          const rawEvent = event as { type: string; index: number; content_block: AnthropicContentBlockStart };
+          const contentBlock = rawEvent.content_block;
           if (contentBlock.type === AnthropicBlockType.TOOL_USE && contentBlock.id !== void 0 && contentBlock.name !== void 0) {
-            toolCallBuffers.set(contentBlock.id, {
+            ensureBuffer(rawEvent.index);
+            toolCallBuffers[rawEvent.index] = {
+              callId: contentBlock.id,
               name: contentBlock.name,
               input: "",
-            });
+            };
           }
           break;
         }
@@ -155,13 +175,15 @@ export class AnthropicProvider implements Provider {
               usage,
             };
           } else if (stopReason === "tool_use") {
-            for (const [callId, buffer] of toolCallBuffers) {
-              yield {
-                type: StreamEventType.ToolCall,
-                callId,
-                toolName: buffer.name,
-                arguments: buffer.input,
-              };
+            for (const buf of toolCallBuffers) {
+              if (buf.callId.length > 0) {
+                yield {
+                  type: StreamEventType.ToolCall,
+                  callId: buf.callId,
+                  toolName: buf.name,
+                  arguments: buf.input,
+                };
+              }
             }
             const usage = this.extractUsage(msgDelta.usage);
             yield {
@@ -175,15 +197,6 @@ export class AnthropicProvider implements Provider {
         case AnthropicStreamEvent.MESSAGE_START:
         case AnthropicStreamEvent.MESSAGE_STOP:
           break;
-        case AnthropicStreamEvent.INPUT_JSON_DELTA: {
-          const jsonDelta = event as AnthropicInputJsonDeltaEvent;
-          const entries = Array.from(toolCallBuffers.entries());
-          const entry = entries[jsonDelta.index];
-          if (entry !== void 0) {
-            entry[1].input += jsonDelta.partial_json;
-          }
-          break;
-        }
         default:
           break;
       }
