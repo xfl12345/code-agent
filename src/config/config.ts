@@ -39,6 +39,51 @@ export enum TruncationStrategy {
  */
 export const TruncationStrategies: readonly TruncationStrategy[] = Object.values(TruncationStrategy);
 
+// —— Provider 类型与端点配置 ——
+
+/**
+ * LLM Provider 类型枚举
+ *
+ * 设计缘由：支持多种 LLM 后端，当前只有 Anthropic（兼容协议）。
+ * 后续可扩展 OpenAI 等类型。type 字段决定了使用哪个 Provider 实现。
+ */
+export enum ProviderType {
+  ANTHROPIC = "anthropic",
+}
+
+/** 所有 Provider 类型值——从 enum 派生 */
+export const ProviderTypes: readonly ProviderType[] = Object.values(ProviderType);
+
+/**
+ * 各 Provider 的原厂默认配置
+ *
+ * key 为 ProviderType，value 包含该类型的官方 baseUrl 和推荐默认模型。
+ * 用户可通过配置文件或环境变量覆盖这些默认值。
+ */
+const PROVIDER_DEFAULTS: Record<ProviderType, { baseUrl: string; model: string }> = {
+  [ProviderType.ANTHROPIC]: {
+    baseUrl: "https://api.anthropic.com",
+    model: "claude-sonnet-4-20250514",
+  },
+};
+
+/**
+ * Claude Code 的 settings.json 中 env 字段的关键变量名
+ *
+ * 设计缘由：自动读取 ~/.claude/settings.json 可以让本工具
+ * 与 Claude Code 共享同一套凭证和端点配置，用户无需重复配置。
+ */
+const CLAUDE_SETTINGS_KEYS = {
+  authToken: "ANTHROPIC_AUTH_TOKEN",
+  baseUrl: "ANTHROPIC_BASE_URL",
+  sonnetModel: "ANTHROPIC_DEFAULT_SONNET_MODEL",
+} as const;
+
+/** Claude Code settings.json 的 env 字段结构 */
+interface ClaudeSettingsEnv {
+  readonly [key: string]: string;
+}
+
 /**
  * 上下文配置 —— 控制 Agent 的上下文窗口行为
  *
@@ -55,16 +100,20 @@ export interface ContextConfig {
 /**
  * LLM Provider 配置
  *
- * apiKey 为空时会尝试从 ANTHROPIC_API_KEY 环境变量读取，
- * 这是为了避免在配置文件中明文存储密钥的安全风险。
+ * 设计缘由：采用"兼容"设计——预置原厂 URL，但允许用户覆盖。
+ * baseUrl 默认值由 PROVIDER_DEFAULTS 按类型提供，用户可通过配置文件
+ * 或环境变量指向任何兼容协议的端点（代理、私有部署等）。
+ * apiKey 为空时会从多个来源回退查找（环境变量 > Claude settings）。
  */
 export interface ProviderConfig {
-  /** API Key（优先从环境变量读取） */
+  /** Provider 类型——决定使用哪个 Provider 实现 */
+  type: ProviderType;
+  /** API Key（优先从环境变量 / Claude settings 读取） */
   apiKey: string;
-  /** 模型 ID，如 "claude-sonnet-4-20250514" */
+  /** 模型 ID（如 "claude-sonnet-4-20250514"） */
   model: string;
-  /** 自定义 endpoint，用于代理或私有部署场景 */
-  baseUrl?: string;
+  /** API 端点 URL（默认为原厂 URL，可覆盖为兼容端点） */
+  baseUrl: string;
 }
 
 /**
@@ -148,8 +197,10 @@ export interface AppConfig {
  */
 const DEFAULT_CONFIG: AppConfig = {
   provider: {
+    type: ProviderType.ANTHROPIC,
     apiKey: "",
-    model: "claude-sonnet-4-20250514",
+    model: PROVIDER_DEFAULTS[ProviderType.ANTHROPIC].model,
+    baseUrl: PROVIDER_DEFAULTS[ProviderType.ANTHROPIC].baseUrl,
   },
   agent: {
     core: CoreName.OpenCode,
@@ -187,6 +238,7 @@ const ENV_KEYS = {
   core: "AGENT_CORE",
   maxTokens: "AGENT_MAX_TOKENS",
   providerBaseUrl: "AGENT_PROVIDER_BASE_URL",
+  providerType: "AGENT_PROVIDER_TYPE",
 } as const;
 
 /**
@@ -201,49 +253,56 @@ const ENV_KEYS = {
 function readEnvOverrides(): Partial<AppConfig> {
   const overrides: Partial<AppConfig> = {};
 
-  // 读取 API Key 环境变量
+  /** 懒初始化 provider 子对象——确保 type/model/baseUrl 有默认值 */
+  function ensureProvider(): ProviderConfig {
+    if (overrides.provider === void 0) {
+      overrides.provider = {
+        type: ProviderType.ANTHROPIC,
+        apiKey: "",
+        model: "",
+        baseUrl: "",
+      };
+    }
+    return overrides.provider;
+  }
+
+  // 读取 Provider 类型
+  const providerType = Deno.env.get(ENV_KEYS.providerType);
+  if (providerType !== void 0 && providerType !== "") {
+    ensureProvider().type = providerType as ProviderType;
+  }
+
+  // 读取 API Key
   const apiKey = Deno.env.get(ENV_KEYS.apiKey);
   if (apiKey !== void 0 && apiKey !== "") {
-    // 懒初始化 provider 子对象，避免创建不必要的空结构
-    if (overrides.provider === void 0) {
-      overrides.provider = { apiKey: "", model: "" };
-    }
-    overrides.provider.apiKey = apiKey;
+    ensureProvider().apiKey = apiKey;
   }
 
-  // 读取模型名称环境变量
+  // 读取模型名称
   const model = Deno.env.get(ENV_KEYS.model);
   if (model !== void 0 && model !== "") {
-    if (overrides.provider === void 0) {
-      overrides.provider = { apiKey: "", model: "" };
-    }
-    overrides.provider.model = model;
+    ensureProvider().model = model;
   }
 
-  // 读取自定义 API endpoint 环境变量
+  // 读取自定义 API endpoint
   const baseUrl = Deno.env.get(ENV_KEYS.providerBaseUrl);
   if (baseUrl !== void 0 && baseUrl !== "") {
-    if (overrides.provider === void 0) {
-      overrides.provider = { apiKey: "", model: "" };
-    }
-    overrides.provider.baseUrl = baseUrl;
+    ensureProvider().baseUrl = baseUrl;
   }
 
-  // 读取核心选择环境变量
+  // 读取核心选择
   const core = Deno.env.get(ENV_KEYS.core);
   if (core !== void 0 && core !== "") {
     if (overrides.agent === void 0) {
-      // 需要提供完整的默认值，因为 mergeConfig 是浅合并
       overrides.agent = { core: CoreName.OpenCode, maxIterations: 50, systemPrompt: "", toolWhitelist: [] };
     }
     overrides.agent.core = core as CoreName;
   }
 
-  // 读取最大 token 数环境变量，需要额外的数值验证
+  // 读取最大 token 数——需要数值验证
   const maxTokens = Deno.env.get(ENV_KEYS.maxTokens);
   if (maxTokens !== void 0 && maxTokens !== "") {
     const parsed = parseInt(maxTokens, 10);
-    // 验证解析结果：必须是有效的正整数，避免无效输入导致配置错误
     if (!isNaN(parsed) && parsed > 0) {
       if (overrides.context === void 0) {
         overrides.context = { maxTokens: 200000, truncationStrategy: TruncationStrategy.RecentN };
@@ -356,3 +415,84 @@ export async function loadConfig(
 }
 
 export { DEFAULT_CONFIG, ENV_KEYS };
+
+// —— Claude settings 兼容读取 ——
+
+/**
+ * 从 ~/.claude/settings.json 读取 Claude Code 的配置
+ *
+ * 设计缘由：本工具应能自动读取 Claude Code 已有的凭证和端点配置，
+ * 让已安装 Claude Code 的用户零配置即可启动。settings.json 的 env 字段
+ * 包含了 API Key、端点 URL、模型名等关键信息。
+ *
+ * 读取失败时静默返回 null（文件不存在、格式错误等均不报错），
+ * 因为 Claude settings 是可选的配置来源。
+ */
+function readClaudeSettings(): ClaudeSettingsEnv | null {
+  const home = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE");
+  if (home === void 0) {
+    return null;
+  }
+  try {
+    const content = Deno.readTextFileSync(join(home, ".claude", "settings.json"));
+    const parsed = JSON.parse(content) as { env?: ClaudeSettingsEnv };
+    return parsed.env ?? null;
+  } catch {
+    // 文件不存在或解析失败——静默跳过
+    return null;
+  }
+}
+
+/**
+ * 解析 Provider 配置——将多层回退链合并为最终的可用配置
+ *
+ * 回退优先级（从高到低）：
+ * 1. 项目配置文件 (.agent.json) 中的显式值
+ * 2. AGENT_* 环境变量
+ * 3. ~/.claude/settings.json 的 env 字段（Claude Code 兼容）
+ * 4. ANTHROPIC_API_KEY 传统环境变量
+ * 5. PROVIDER_DEFAULTS 原厂默认值
+ *
+ * 设计缘由：将回退逻辑集中在 config 层处理，
+ * 而不是散落在 main.ts 里做 if-else 判断。
+ */
+export interface ResolvedProviderConfig {
+  readonly type: ProviderType;
+  readonly apiKey: string;
+  readonly model: string;
+  readonly baseUrl: string;
+}
+
+export function resolveProviderConfig(config: AppConfig): ResolvedProviderConfig {
+  const type = config.provider.type;
+  const defaults = PROVIDER_DEFAULTS[type];
+
+  // 读取 Claude Code settings 作为额外的回退来源
+  const claudeEnv = readClaudeSettings();
+
+  // API Key 回退链：配置文件 > AGENT env > Claude settings > ANTHROPIC_API_KEY
+  const apiKey = config.provider.apiKey
+    || Deno.env.get(ENV_KEYS.apiKey)
+    || (claudeEnv !== null ? claudeEnv[CLAUDE_SETTINGS_KEYS.authToken] : void 0)
+    || Deno.env.get("ANTHROPIC_API_KEY")
+    || "";
+
+  // Base URL 回退链：配置文件 > AGENT env > Claude settings > 原厂默认
+  // 注意：DEFAULT_CONFIG 的 baseUrl 就是原厂默认值，
+  // 所以如果值仍等于原厂默认，说明用户没有显式覆盖，此时应让 Claude settings 生效
+  const isBaseUrlFromDefault = config.provider.baseUrl === defaults.baseUrl;
+  const baseUrl = (!isBaseUrlFromDefault ? config.provider.baseUrl : "")
+    || Deno.env.get(ENV_KEYS.providerBaseUrl)
+    || (claudeEnv !== null ? claudeEnv[CLAUDE_SETTINGS_KEYS.baseUrl] : void 0)
+    || config.provider.baseUrl;
+
+  // Model 回退链：配置文件 > AGENT env > Claude settings > 原厂默认
+  // 同理：如果值仍等于原厂默认，让 Claude settings 的模型名生效
+  const isModelFromDefault = config.provider.model === defaults.model;
+  const model = (!isModelFromDefault ? config.provider.model : "")
+    || Deno.env.get(ENV_KEYS.model)
+    || (claudeEnv !== null ? claudeEnv[CLAUDE_SETTINGS_KEYS.sonnetModel] : void 0)
+    || config.provider.model;
+
+  return { type, apiKey, model, baseUrl };
+}

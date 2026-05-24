@@ -82,7 +82,7 @@ export interface AnthropicProviderOptions {
   readonly apiKey: string;
   readonly model: string;
   readonly maxTokens: number;
-  readonly baseUrl?: string;
+  readonly baseUrl: string;
 }
 
 /** Anthropic Provider 实现 */

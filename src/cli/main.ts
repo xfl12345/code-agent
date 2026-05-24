@@ -19,7 +19,7 @@
  */
 import { parseArgs } from "@std/cli/parse-args";
 import { VERSION } from "../version.ts";
-import { loadConfig } from "../config/config.ts";
+import { loadConfig, resolveProviderConfig, ProviderType } from "../config/config.ts";
 import { CoreName, AgentRunMode } from "../core/agent.ts";
 import type { CoreFactory, Agent } from "../core/agent.ts";
 import { ToolAvailability } from "../core/tool.ts";
@@ -188,6 +188,33 @@ function setupSkillRegistry(): SkillRegistry {
   // 注册内置 Skill
   registry.register(new CodeReviewSkill());
   return registry;
+}
+
+/**
+ * Provider 工厂——根据 provider type 创建对应的 Provider 实例
+ *
+ * 设计缘由：配置层只关心类型标识（ProviderType），不关心具体实现。
+ * 工厂模式将"选哪个 Provider"的决策集中在这一处，
+ * 后续新增 Provider 只需加一个 case。
+ */
+function createProvider(
+  type: ProviderType,
+  apiKey: string,
+  model: string,
+  baseUrl: string,
+): AnthropicProvider {
+  switch (type) {
+    case ProviderType.ANTHROPIC:
+      return new AnthropicProvider({
+        apiKey,
+        model,
+        maxTokens: 8192,
+        baseUrl,
+      });
+    default:
+      // TypeScript 穷举检查：如果新增 ProviderType 忘记加 case，这里会报错
+      throw new Error(`Unsupported provider type: ${type}`);
+  }
 }
 
 /**
@@ -532,13 +559,6 @@ export async function main(args: string[]): Promise<void> {
   // 根据是否提供 --prompt 参数决定运行模式
   const mode = parsed.prompt !== void 0 ? AgentRunMode.Single : AgentRunMode.Interactive;
 
-  // 打印启动信息，让用户确认当前配置
-  console.log(`agent v${VERSION}`);
-  console.log(`  core: ${coreName}`);
-  console.log(`  model: ${config.provider.model}`);
-  console.log(`  max-tokens: ${maxTokens}`);
-  console.log(`  mode: ${mode}`);
-
   // 初始化工具注册表，从配置中读取容器工具的参数
   const registry = await setupToolRegistry(config.tools.container);
 
@@ -560,25 +580,24 @@ export async function main(args: string[]): Promise<void> {
 
   console.log();
 
-  // 初始化 LLM Provider
-  // API Key 优先级：配置文件 > ANTHROPIC_API_KEY 环境变量
-  // 兼容 Claude API 的标准环境变量命名，降低新用户的配置门槛
-  const apiKey = config.provider.apiKey || Deno.env.get("ANTHROPIC_API_KEY") || "";
-  if (apiKey.length === 0) {
-    // 没有有效的 API Key 时直接退出并给出明确的提示
-    console.error("Error: ANTHROPIC_API_KEY not set. Run: export ANTHROPIC_API_KEY=your-key");
+  // 解析 Provider 配置——将配置文件 / 环境变量 / Claude settings 的回退链合并
+  const resolved = resolveProviderConfig(config);
+  if (resolved.apiKey.length === 0) {
+    console.error("Error: API Key not found. Set ANTHROPIC_API_KEY or configure ~/.claude/settings.json");
     Deno.exit(1);
   }
 
-  // 创建 Anthropic Provider 实例
-  // maxTokens 设为 8192 是单次生成的 token 上限（非上下文窗口大小），
-  // 这是一个经验值，足够生成较长的代码和解释
-  const provider = new AnthropicProvider({
-    apiKey,
-    model: config.provider.model,
-    maxTokens: 8192,
-    baseUrl: config.provider.baseUrl,
-  });
+  // 打印启动信息，让用户确认当前配置（resolved 后显示最终生效的值）
+  console.log(`agent v${VERSION}`);
+  console.log(`  core: ${coreName}`);
+  console.log(`  provider: ${resolved.type}`);
+  console.log(`  model: ${resolved.model}`);
+  console.log(`  baseUrl: ${resolved.baseUrl}`);
+  console.log(`  max-tokens: ${maxTokens}`);
+  console.log(`  mode: ${mode}`);
+
+  // 创建 Provider 实例
+  const provider = createProvider(resolved.type, resolved.apiKey, resolved.model, resolved.baseUrl);
 
   // 根据运行模式选择执行函数
   switch (mode) {
